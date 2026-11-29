@@ -27,7 +27,7 @@ Order → Reserve → Start Pick → Confirm Pick → Ship
 **Backend**
 - FastAPI, SQLAlchemy, PostgreSQL (hosted on Supabase), Alembic
 - Docker / Docker Compose
-- Pytest (68 tests, run in CI)
+- Pytest (72 tests, run in CI)
 - GitHub Actions (CI)
 
 **Frontend**
@@ -82,7 +82,7 @@ Order → Reserve → Start Pick → Confirm Pick → Ship
 ### Frontend (React)
 
 **Operational Dashboard**
-- Live order metrics by status: Total / New / Reserved / In Progress / Shipped / Cancelled
+- Live order metrics by status: Total / New / Reserved / In Progress / Shipped / Cancelled / Failed reservation, archived orders included; Total is the sum of the cards
 - Recent activity feed with search, status filter, and role filter
 - Full audit trail search by Order ID (all events, not just recent)
 - Workflow overview visualization (NEW → RESERVED → PICKING → PICKED → SHIPPED)
@@ -312,6 +312,7 @@ GitHub Actions runs automatically on push and pull request:
 - `GET /orders/products`: List products
 - `GET /orders/{order_id}`
 - `GET /orders/my`
+- `GET /orders/status-counts`: number of orders per status for the current user (same visibility as `/orders/my`), archived included, every status present
 - `GET /orders/{order_id}/events`
 - `POST /orders/{order_id}/reserve`
 - `POST /orders/{order_id}/retry-reserve`
@@ -381,12 +382,13 @@ GitHub Actions runs automatically on push and pull request:
 
 ## 🧪 Testing Strategy
 
-68 tests, run in CI on every push and pull request.
+72 tests, run in CI on every push and pull request.
 
 - **Health and auth (`tests/test_auth.py`):** `/ops/live` and `/ops/ready`, `/auth/me` requires a token, registration with optional profile fields, `/auth/test-email` is removed
 - **Password reset (`tests/test_password_reset.py`):** generic response for unknown emails, a reset code is created, exactly one email sent, valid code revokes refresh tokens, wrong code, mismatched and expired codes, new password must differ
 - **RBAC and admin safety (`tests/test_rbac.py`):** service and operator restrictions, soft-deleted users cannot log in, the last active admin cannot be deleted, audit rows for role changes and soft deletes
 - **Order lifecycle (`tests/test_orders.py`):** happy path (create, reserve, pick, ship), invalid transitions return 409, repeated retry-reserve with no stock returns 409, reserve on a picking order reports the real reason, new audit rows and events carry plain status names
+- **Dashboard (`tests/test_dashboard.py`):** status counts match the orders created per status, archived included, and match `/orders/my`; `/orders/my` runs the same number of queries for 1 and 6 orders and keeps its values (order, items, last activity, names)
 - **Status text (`tests/test_status_text.py`):** every status prints as its plain name and the audit payload uses it; no database
 - **Integration orders (`tests/test_integrations.py`):** idempotency on `(source_company, reference)` (retry returns the same order, different items return 409, concurrent retries create one order, missing reference returns 422, UI orders are not deduplicated), insufficient stock moves the order to `FAILED_RESERVATION` and a repeat adds no new audit row, release on `NEW` cancels without restock, an outbox row stays unpublished when the Kafka producer is not started
 - **Read endpoints (`tests/test_read_endpoints.py`):** service role only, filters, cursor pagination with no skips or repeats on equal timestamps, unpublished outbox rows visible

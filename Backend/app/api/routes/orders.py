@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, Body, Request
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.rate_limit import limit_create_order
@@ -11,7 +11,7 @@ from app.models.order_event import OrderEvent
 from app.models.order_item import OrderItem
 from app.models.product import Product
 from app.models.user import User
-from app.schemas.orders import OrderCreate, OrderOut, OrderEventOut
+from app.schemas.orders import OrderCreate, OrderOut, OrderEventOut, OrderItemOut
 from app.core.roles import Roles
 from app.services.orders_service import (
     get_order,
@@ -112,93 +112,99 @@ def list_products(db: Session = Depends(get_db)):
     return products
 
 
+def _visible_orders_filter(user: User):
+    return (
+        (Order.customer_id == user.id)
+        | (Order.assigned_operator_id == user.id)
+        # Orders created via integration (source_company set) are visible to
+        # every operator until someone claims them by starting to pick.
+        | ((Order.source_company.isnot(None)) & (Order.assigned_operator_id.is_(None)))
+    )
+
+
+def _display_name(user: User | None) -> str | None:
+    if user is None:
+        return None
+    return " ".join(part for part in [user.first_name, user.last_name] if part) or user.email
+
+
+@router.get("/status-counts", response_model=dict[str, int], summary="Order counts per status")
+def order_status_counts(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    # Archived orders included: the dashboard counts every order, not only active ones.
+    rows = db.execute(
+        select(Order.status, func.count(Order.id))
+        .where(_visible_orders_filter(current_user))
+        .group_by(Order.status)
+    ).all()
+    counts = {status.value: 0 for status in OrderStatus}
+    for status, count in rows:
+        counts[OrderStatus(status).value] = count
+    return counts
+
+
 @router.get("/my", response_model=list[OrderOut], summary="My orders")
 def my_orders(
     archived: bool = False,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    query = db.query(Order).filter(
-        (Order.customer_id == current_user.id)
-        | (Order.assigned_operator_id == current_user.id)
-        # Orders created via integration (source_company set) are visible to
-        # every operator until someone claims them by starting to pick.
-        | ((Order.source_company.isnot(None)) & (Order.assigned_operator_id.is_(None)))
-    )
+    query = db.query(Order).filter(_visible_orders_filter(current_user))
 
     if archived:
         query = query.filter(Order.archived_at.isnot(None))
     else:
         query = query.filter(Order.archived_at.is_(None))
 
-    orders = (
-        query
-        .order_by(Order.id.desc())
-        .all()
-    )
+    orders = query.order_by(Order.id.desc()).all()
+    if not orders:
+        return []
 
-    assigned_ids = {o.assigned_operator_id for o in orders if o.assigned_operator_id}
-    assigned_users_by_id = (
-        {u.id: u for u in db.query(User).filter(User.id.in_(assigned_ids)).all()}
-        if assigned_ids
+    order_ids = [o.id for o in orders]
+
+    # One query each for last events, users and items, so the count does not grow with orders.
+    last_events = db.scalars(
+        select(OrderEvent)
+        .where(OrderEvent.order_id.in_(order_ids))
+        .order_by(OrderEvent.order_id, OrderEvent.created_at.desc(), OrderEvent.id.desc())
+        .distinct(OrderEvent.order_id)
+    ).all()
+    last_event_by_order = {e.order_id: e for e in last_events}
+
+    user_ids = {o.assigned_operator_id for o in orders if o.assigned_operator_id}
+    user_ids |= {e.actor_user_id for e in last_events if e.actor_user_id}
+    users_by_id = (
+        {u.id: u for u in db.scalars(select(User).where(User.id.in_(user_ids))).all()}
+        if user_ids
         else {}
     )
 
+    items_by_order: dict[int, list[OrderItemOut]] = {order_id: [] for order_id in order_ids}
+    item_rows = db.execute(
+        select(OrderItem.order_id, OrderItem.product_id, OrderItem.qty, Product.name)
+        .outerjoin(Product, Product.id == OrderItem.product_id)
+        .where(OrderItem.order_id.in_(order_ids))
+        .order_by(OrderItem.order_id, OrderItem.id)
+    ).all()
+    for order_id, product_id, qty, product_name in item_rows:
+        items_by_order[order_id].append(
+            OrderItemOut(product_id=product_id, qty=qty, product_name=product_name)
+        )
+
+    result = []
     for order in orders:
-        last_event = (
-            db.query(OrderEvent)
-            .filter(OrderEvent.order_id == order.id)
-            .order_by(OrderEvent.created_at.desc())
-            .first()
-        )
-
-        order.last_activity_at = (
-            last_event.created_at if last_event else None
-        )
-
-        assigned_user = assigned_users_by_id.get(order.assigned_operator_id)
-        order.assigned_operator_name = (
-            (" ".join(part for part in [assigned_user.first_name, assigned_user.last_name] if part) or assigned_user.email)
-            if assigned_user
-            else None
-        )
+        last_event = last_event_by_order.get(order.id)
 
         # Who actually performed the last action: a human operator (event has
         # actor_user_id) or the integration itself (no human actor -> attribute
         # to source_company, since only integration orders have one).
         if last_event and last_event.actor_user_id:
-            actor_user = (
-                assigned_users_by_id.get(last_event.actor_user_id)
-                or db.query(User).filter(User.id == last_event.actor_user_id).first()
-            )
-            order.last_actor_name = (
-                (" ".join(part for part in [actor_user.first_name, actor_user.last_name] if part) or actor_user.email)
-                if actor_user
-                else None
-            )
+            last_actor_name = _display_name(users_by_id.get(last_event.actor_user_id))
         else:
-            order.last_actor_name = order.source_company
+            last_actor_name = order.source_company
 
-        items = (
-            db.query(OrderItem)
-            .filter(OrderItem.order_id == order.id)
-            .all()
-        )
-
-        for item in items:
-            product = (
-                db.query(Product)
-                .filter(Product.id == item.product_id)
-                .first()
-            )
-
-            item.product_name = product.name if product else None
-
-        order.items = items
-
-    result = []
-
-    for order in orders:
         result.append(
             OrderOut(
                 id=order.id,
@@ -206,11 +212,11 @@ def my_orders(
                 reference=order.reference,
                 source_company=order.source_company,
                 assigned_operator_id=order.assigned_operator_id,
-                assigned_operator_name=order.assigned_operator_name,
-                last_actor_name=order.last_actor_name,
+                assigned_operator_name=_display_name(users_by_id.get(order.assigned_operator_id)),
+                last_actor_name=last_actor_name,
                 status=order.status,
-                items=order.items,
-                last_activity_at=order.last_activity_at,
+                items=items_by_order[order.id],
+                last_activity_at=last_event.created_at if last_event else None,
             )
         )
 
