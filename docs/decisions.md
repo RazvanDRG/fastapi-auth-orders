@@ -15,3 +15,10 @@ Why the project is built the way it is. One entry per decision, newest last, wri
 - Not chosen: rewriting old rows - touches production data for no reader gain; .value at each write site - seven edits instead of one line.
 - Affects: Backend/app/models/order.py; text of order_events, wms.order.audit payloads, SSE events and 409 details
 - Context: T-003
+
+## 2026-11-29 D-003: A failed reserve marks the order failed only while it is still NEW
+- Decision: after a reserve fails, reserve_order_flow moves the order to FAILED_RESERVATION only if it is still NEW; otherwise it returns the original 409 unchanged.
+- Why: fixes the two-reserves race and makes Reserve on a PICKING or PICKED order report the real reason.
+- Not chosen: skip only when already FAILED_RESERVATION (the check retry and integration reserve use) - fixes the race only.
+- Affects: Backend/app/services/orders_service.py (reserve_order_flow except branch)
+- Context: T-002
