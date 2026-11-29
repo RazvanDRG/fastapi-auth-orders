@@ -87,3 +87,17 @@
 - Decisions taken by the user: D-003 a failed reserve marks the order failed only while it is still NEW (renumbered from the branch's D-002).
 - Open questions: after deploy, check by hand that the dashboard feed shows "Reserved" for a new reserve and that the next wms.order.audit event has plain names. GET /integrations/events returns both status forms (README read-endpoints line). T-002 follow-ups (LOW): a reserve racing a restock can answer "Insufficient stock" while the order is RESERVED (orders_service.py:272-283); the except branch has no explicit rollback if marking failed itself fails (orders_service.py:279-280).
 - Next step: pick the next task: the GET /integrations/events mixed status forms (Backend/app/api/routes/integrations.py, README read-endpoints line), or the T-002 RESERVED follow-up in Backend/app/services/orders_service.py.
+
+## 2026-11-29 T-004 dashboard numbers and speed merged
+- Done: T-004 built tests first. Red on the old code in CI 46252513909 (/orders/my: 7 statements with 1 order, 27 with 6; status-counts missing), green with the fix in CI 46252730864 (72 passed). Loop 1 on 8d16a318: evaluator PASS (AC-6 manual), risk PASS (4 LOW). Merged as PR #19 (merge commit 27a73799), branch deleted.
+- Changed:
+  - Backend: new GET /orders/status-counts, one GROUP BY with archived orders, same visibility as /orders/my; /orders/my loads last events, users and items with product names in one query each instead of per order (Backend/app/api/routes/orders.py)
+  - Frontend: dashboard reads the counts, adds a Failed reservation card, Total = sum of cards, "Loading..." instead of "--" (Frontend/src/pages/DashboardPage.tsx)
+  - Database: none
+  - Tests: counts per status with archived orders, counts vs /orders/my, constant query count, unchanged /orders/my values (Backend/tests/test_dashboard.py)
+  - Config/CI: none
+  - Docs: README (endpoint, dashboard cards, 72 tests), D-004 (docs/decisions.md), docs/tasks/T-004.md (done)
+- State: on main, in sync with origin except this note and the T-004 Status line. No failing tests. Local check still cannot run (local Python lacks project packages, e.g. jose).
+- Decisions taken by the user: D-004 dashboard numbers come from GET /orders/status-counts (flat object, all 7 statuses).
+- Open questions: after deploy, check the dashboard by hand: 7 cards, Total = sum, "Loading..." while loading, only /orders/status-counts in DevTools Network. T-004 follow-ups (LOW): an admin's counts are not warehouse-wide (orders.py:131); DISTINCT ON is Postgres-only, add a comment (orders.py:184); /orders/my has no paging (orders.py:179). Earlier: GET /integrations/events mixed status forms; T-002 RESERVED follow-up.
+- Next step: check the deployed dashboard by hand, then pick the next task: GET /integrations/events mixed status forms (Backend/app/api/routes/integrations.py) or the admin warehouse-wide counts (Backend/app/api/routes/orders.py).
