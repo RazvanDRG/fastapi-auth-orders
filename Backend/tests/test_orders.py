@@ -175,3 +175,48 @@ def test_new_events_use_plain_status_names():
         assert len(audit_statuses) == 3 and set(audit_statuses) == expected, audit_statuses
     finally:
         db.close()
+
+
+def test_reserve_on_picking_order_reports_real_reason():
+    wait_api()
+    ensure_user_with_role(OP_EMAIL, OP_PASS, Roles.OPERATOR)
+    token = login_access_token(OP_EMAIL, OP_PASS)
+    product_id = ensure_test_product()
+
+    r = httpx.post(
+        f"{BASE_URL}/orders",
+        headers=auth_headers(token),
+        json={
+            "customer_id": CUSTOMER_ID,
+            "reference": f"NL-ORDER-TEST-{uuid.uuid4().hex[:8]}",
+            "items": [{"product_id": product_id, "qty": 1}],
+        },
+        timeout=10,
+    )
+    assert r.status_code == 200, r.text
+    order_id = r.json()["id"]
+
+    for action in ("reserve", "start-pick"):
+        r = httpx.post(f"{BASE_URL}/orders/{order_id}/{action}", headers=auth_headers(token), timeout=10)
+        assert r.status_code == 200, r.text
+
+    db = SessionLocal()
+    try:
+        events_before = len(db.scalars(select(OrderEvent).where(OrderEvent.order_id == order_id)).all())
+    finally:
+        db.close()
+    stock_before = get_product_stock(product_id)
+
+    r = httpx.post(f"{BASE_URL}/orders/{order_id}/reserve", headers=auth_headers(token), timeout=10)
+    assert r.status_code == 409, r.text
+    assert r.json()["detail"] == "Invalid transition PICKING -> RESERVED", r.text
+
+    db = SessionLocal()
+    try:
+        assert db.get(Order, order_id).status.value == "PICKING"
+        events_after = len(db.scalars(select(OrderEvent).where(OrderEvent.order_id == order_id)).all())
+        assert events_after == events_before
+    finally:
+        db.close()
+
+    assert get_product_stock(product_id) == stock_before
