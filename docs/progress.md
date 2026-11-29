@@ -73,3 +73,17 @@
 - Decisions taken by the user: D-002 order statuses are written as plain names, old rows kept; dashboard fix added to T-003 scope; draft PR opened before loop 2 to get the schema-snapshot. T-002's own "only while still NEW" choice is recorded on its branch as D-002 and must become D-003.
 - Open questions: after deploy, check by hand that the dashboard feed shows "Reserved" for a new reserve and that the next wms.order.audit event has plain names. GET /integrations/events now returns both forms (README read-endpoints line, next task).
 - Next step: restart T-002 from main: rebase task/T-002-reserve-fail-guard onto origin/main (or recreate it), renumber its decision to D-003 in docs/decisions.md and docs/tasks/T-002.md, then write the failing tests in Backend/tests/test_concurrency.py and Backend/tests/test_orders.py.
+
+## 2026-11-29 T-002 reserve failure guard merged
+- Done: dropped the fixed kit note (1d5f9ecb, pushed). T-002 rebased onto main, its decision renumbered to D-003. Tests red on old code in CI 46249514478 (2 failed, 66 passed), green with the fix in CI 46249752909 (68 passed). Loop 1 on 1f4b9c1b: evaluator PASS, risk PASS (2 LOW). Merged as PR #18 (merge commit 869182ac), branch deleted.
+- Changed:
+  - Backend: a failed reserve marks the order FAILED_RESERVATION only while it is still NEW, otherwise returns the original 409, so concurrent out-of-stock reserves and reserve on a picking order report the real reason (Backend/app/services/orders_service.py)
+  - Frontend: none
+  - Database: none
+  - Tests: 10 concurrent out-of-stock reserves, 5 rounds: clear 409s, one failure event and audit row, stock unchanged (Backend/tests/test_concurrency.py); reserve on a PICKING order answers "Invalid transition PICKING -> RESERVED" with no side effect (Backend/tests/test_orders.py)
+  - Config/CI: none
+  - Docs: README (68 tests, test descriptions, Future Improvements item removed), D-003 (docs/decisions.md), docs/tasks/T-002.md (done), this kit note removed from the previous entry
+- State: on main, in sync with origin except this note and the T-002 Status line. No failing tests. Local check still cannot run (missing sib_api_v3_sdk locally).
+- Decisions taken by the user: D-003 a failed reserve marks the order failed only while it is still NEW (renumbered from the branch's D-002).
+- Open questions: after deploy, check by hand that the dashboard feed shows "Reserved" for a new reserve and that the next wms.order.audit event has plain names. GET /integrations/events returns both status forms (README read-endpoints line). T-002 follow-ups (LOW): a reserve racing a restock can answer "Insufficient stock" while the order is RESERVED (orders_service.py:272-283); the except branch has no explicit rollback if marking failed itself fails (orders_service.py:279-280).
+- Next step: pick the next task: the GET /integrations/events mixed status forms (Backend/app/api/routes/integrations.py, README read-endpoints line), or the T-002 RESERVED follow-up in Backend/app/services/orders_service.py.
