@@ -22,3 +22,10 @@ Why the project is built the way it is. One entry per decision, newest last, wri
 - Not chosen: skip only when already FAILED_RESERVATION (the check retry and integration reserve use) - fixes the race only.
 - Affects: Backend/app/services/orders_service.py (reserve_order_flow except branch)
 - Context: T-002
+
+## 2026-11-29 D-004: Dashboard numbers come from GET /orders/status-counts
+- Decision: a new admin/operator endpoint returns every order status with its count, zeros included, archived orders counted, same visibility as /orders/my; the dashboard shows Total as the sum of its cards.
+- Why: one GROUP BY query instead of downloading every order; explicit zeros so the UI never guesses a missing status.
+- Not chosen: a {"total", "counts"} wrapper - a second source for Total that could disagree with the cards.
+- Affects: Backend/app/api/routes/orders.py, Frontend/src/pages/DashboardPage.tsx
+- Context: T-004
