@@ -6,7 +6,7 @@ import { useAuth } from "../context/AuthContext";
 import { http } from "../lib/http";
 import { getErrorMessage } from "../lib/error";
 import { getRoleBadgeClasses } from "../lib/roles";
-import type { ActivityFeedItem, Order, OrderEvent } from "../types/api";
+import type { ActivityFeedItem, OrderEvent } from "../types/api";
 import { useSSE } from "../hooks/useSSE";
 
 type DashboardMetrics = {
@@ -16,7 +16,11 @@ type DashboardMetrics = {
   inProgressOrders: number;
   shippedOrders: number;
   cancelledOrders: number;
+  failedReservationOrders: number;
 };
+
+// GET /orders/status-counts: every status with its count, archived orders included.
+type StatusCounts = Record<string, number>;
 
 type Product = {
   id: number;
@@ -34,6 +38,7 @@ const initialMetrics: DashboardMetrics = {
   inProgressOrders: 0,
   shippedOrders: 0,
   cancelledOrders: 0,
+  failedReservationOrders: 0,
 };
 
 const ACTIVITY_PAGE_SIZE = 10;
@@ -313,44 +318,32 @@ export function DashboardPage() {
         setRefreshing(true);
       }
 
-      const [ordersResponse, activityResponse] = await Promise.all([
-        http.get<Order[]>("/orders/my"),
+      const [countsResponse, activityResponse] = await Promise.all([
+        http.get<StatusCounts>("/orders/status-counts"),
         http.get<ActivityFeedItem[]>(`/ops/activity?limit=100&t=${Date.now()}`),
       ]);
 
-      const orders = ordersResponse.data ?? [];
+      const counts = countsResponse.data ?? {};
+      const count = (status: string) => counts[status] ?? 0;
 
       const nextMetrics: DashboardMetrics = {
-        totalOrders: orders.length,
-        newOrders: 0,
-        reservedOrders: 0,
-        inProgressOrders: 0,
-        shippedOrders: 0,
-        cancelledOrders: 0,
+        totalOrders: 0,
+        newOrders: count("NEW"),
+        reservedOrders: count("RESERVED"),
+        inProgressOrders: count("PICKING") + count("PICKED"),
+        shippedOrders: count("SHIPPED"),
+        cancelledOrders: count("CANCELLED"),
+        failedReservationOrders: count("FAILED_RESERVATION"),
       };
 
-      for (const order of orders) {
-        switch (order.status) {
-          case "NEW":
-            nextMetrics.newOrders += 1;
-            break;
-          case "RESERVED":
-            nextMetrics.reservedOrders += 1;
-            break;
-          case "PICKING":
-          case "PICKED":
-            nextMetrics.inProgressOrders += 1;
-            break;
-          case "SHIPPED":
-            nextMetrics.shippedOrders += 1;
-            break;
-          case "CANCELLED":
-            nextMetrics.cancelledOrders += 1;
-            break;
-          default:
-            break;
-        }
-      }
+      // Total is the sum of the cards, so the numbers always add up.
+      nextMetrics.totalOrders =
+        nextMetrics.newOrders +
+        nextMetrics.reservedOrders +
+        nextMetrics.inProgressOrders +
+        nextMetrics.shippedOrders +
+        nextMetrics.cancelledOrders +
+        nextMetrics.failedReservationOrders;
 
       setMetrics(nextMetrics);
       setActivityFeed(activityResponse.data ?? []);
@@ -453,6 +446,11 @@ export function DashboardPage() {
         value: metrics.cancelledOrders,
         accent: "from-rose-500/20 to-rose-500/5 border-rose-500/20",
       },
+      {
+        label: "Failed reservation",
+        value: metrics.failedReservationOrders,
+        accent: "from-orange-500/20 to-orange-500/5 border-orange-500/20",
+      },
     ],
     [metrics]
   );
@@ -542,7 +540,7 @@ export function DashboardPage() {
 
             <div className="mt-4 flex items-end justify-between">
               <span className="text-4xl font-black text-white">
-                {loading ? "--" : totalProducts}
+                {loading ? <span className="text-lg font-semibold text-slate-400">Loading...</span> : totalProducts}
               </span>
 
               <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-slate-300">
@@ -558,7 +556,7 @@ export function DashboardPage() {
 
             <div className="mt-4 flex items-end justify-between">
               <span className="text-4xl font-black text-emerald-300">
-                {loading ? "--" : healthyProducts}
+                {loading ? <span className="text-lg font-semibold text-slate-400">Loading...</span> : healthyProducts}
               </span>
 
               <span className="rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-emerald-300">
@@ -572,7 +570,7 @@ export function DashboardPage() {
 
             <div className="mt-4 flex items-end justify-between">
               <span className="text-4xl font-black text-amber-300">
-                {loading ? "--" : lowStockProducts}
+                {loading ? <span className="text-lg font-semibold text-slate-400">Loading...</span> : lowStockProducts}
               </span>
 
               <span className="rounded-full border border-amber-500/20 bg-amber-500/10 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-amber-300">
@@ -586,7 +584,7 @@ export function DashboardPage() {
 
             <div className="mt-4 flex items-end justify-between">
               <span className="text-4xl font-black text-rose-300">
-                {loading ? "--" : outOfStockProducts}
+                {loading ? <span className="text-lg font-semibold text-slate-400">Loading...</span> : outOfStockProducts}
               </span>
 
               <span className="rounded-full border border-rose-500/20 bg-rose-500/10 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-rose-300">
@@ -763,7 +761,7 @@ export function DashboardPage() {
 
             <div className="mt-4 flex items-end justify-between">
               <span className="text-4xl font-black text-white">
-                {loading ? "--" : card.value}
+                {loading ? <span className="text-lg font-semibold text-slate-400">Loading...</span> : card.value}
               </span>
 
               <span
