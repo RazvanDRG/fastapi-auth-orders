@@ -273,9 +273,12 @@ def reserve_order_flow(db: Session, order_id: int, actor=None, request_id: str |
 
         if e.status_code == 409:
             order = get_order_for_update(db, order_id)
-            transition(db, order, OrderStatus.FAILED_RESERVATION, actor=actor, request_id=request_id)
-            db.commit()
-            db.refresh(order)
+            # Only a NEW order can fail reservation; otherwise another request already
+            # marked it, or the order moved on, and the original 409 is the real reason.
+            if order.status == OrderStatus.NEW:
+                transition(db, order, OrderStatus.FAILED_RESERVATION, actor=actor, request_id=request_id)
+                db.commit()
+                db.refresh(order)
 
         raise
 
