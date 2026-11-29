@@ -200,7 +200,7 @@ The topic name equals `event_type`. There are four topics:
 }
 ```
 
-Statuses are plain names. Events and `order_events` rows written before T-003 carry the old form (`"OrderStatus.NEW"`) and are kept as they are; readers accept both.
+Statuses are plain names. Events and `order_events` rows written before T-003 carry the old form (`"OrderStatus.NEW"`) and are kept as they are; Warehouse Intelligence and the admin dashboard read both forms.
 
 **`wms.stock.reserved`**: emitted when stock is successfully reserved for an order.
 

@@ -67,7 +67,12 @@ function prettyStatus(status?: string | null) {
 }
 
 function getTargetStatus(description: string) {
-  const matches = [...description.matchAll(/OrderStatus\.([A-Z_]+)/g)];
+  // Old rows say "OrderStatus.RESERVED", rows since T-003 say "RESERVED".
+  const matches = [
+    ...description.matchAll(
+      /(?:OrderStatus\.)?\b(NEW|RESERVED|PICKING|PICKED|SHIPPED|CANCELLED|FAILED_RESERVATION)\b/g,
+    ),
+  ];
   return matches.length ? matches[matches.length - 1][1] : "ACTIVITY";
 }
 
