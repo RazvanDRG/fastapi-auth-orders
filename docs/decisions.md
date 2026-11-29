@@ -9,7 +9,7 @@ Why the project is built the way it is. One entry per decision, newest last, wri
 - Affects: Backend/app/services/refresh_tokens.py (one extra read after a 0-row update, only to pick the wording)
 - Context: T-001
 
-## 2026-11-29 D-003: Order statuses are written as plain names, old rows kept
+## 2026-11-29 D-002: Order statuses are written as plain names, old rows kept
 - Decision: from now on System 1 writes "NEW", "RESERVED", ... in order_events, wms.order.audit, SSE and 409 texts (OrderStatus is a StrEnum); rows already written with "OrderStatus.NEW" stay as they are.
 - Why: the plain name is what the API returns and what readers expect; the frontend (prettyStatus) and Warehouse Intelligence (D-023) already accept both forms, so no data migration is needed.
 - Not chosen: rewriting old rows - touches production data for no reader gain; .value at each write site - seven edits instead of one line.
