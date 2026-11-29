@@ -27,7 +27,7 @@ Order → Reserve → Start Pick → Confirm Pick → Ship
 **Backend**
 - FastAPI, SQLAlchemy, PostgreSQL (hosted on Supabase), Alembic
 - Docker / Docker Compose
-- Pytest (57 tests, run in CI)
+- Pytest (66 tests, run in CI)
 - GitHub Actions (CI)
 
 **Frontend**
@@ -193,12 +193,14 @@ The topic name equals `event_type`. There are four topics:
 {
   "payload": {
     "action": "STATUS_CHANGE",
-    "from_status": "OrderStatus.NEW",
-    "to_status": "OrderStatus.RESERVED",
+    "from_status": "NEW",
+    "to_status": "RESERVED",
     "actor_role": "operator"
   }
 }
 ```
+
+Statuses are plain names. Events and `order_events` rows written before T-003 carry the old form (`"OrderStatus.NEW"`) and are kept as they are; readers accept both.
 
 **`wms.stock.reserved`**: emitted when stock is successfully reserved for an order.
 
@@ -379,12 +381,13 @@ GitHub Actions runs automatically on push and pull request:
 
 ## 🧪 Testing Strategy
 
-57 tests, run in CI on every push and pull request.
+66 tests, run in CI on every push and pull request.
 
 - **Health and auth (`tests/test_auth.py`):** `/ops/live` and `/ops/ready`, `/auth/me` requires a token, registration with optional profile fields, `/auth/test-email` is removed
 - **Password reset (`tests/test_password_reset.py`):** generic response for unknown emails, a reset code is created, exactly one email sent, valid code revokes refresh tokens, wrong code, mismatched and expired codes, new password must differ
 - **RBAC and admin safety (`tests/test_rbac.py`):** service and operator restrictions, soft-deleted users cannot log in, the last active admin cannot be deleted, audit rows for role changes and soft deletes
-- **Order lifecycle (`tests/test_orders.py`):** happy path (create, reserve, pick, ship), invalid transitions return 409, repeated retry-reserve with no stock returns 409
+- **Order lifecycle (`tests/test_orders.py`):** happy path (create, reserve, pick, ship), invalid transitions return 409, repeated retry-reserve with no stock returns 409, new audit rows and events carry plain status names
+- **Status text (`tests/test_status_text.py`):** every status prints as its plain name and the audit payload uses it; no database
 - **Integration orders (`tests/test_integrations.py`):** idempotency on `(source_company, reference)` (retry returns the same order, different items return 409, concurrent retries create one order, missing reference returns 422, UI orders are not deduplicated), insufficient stock moves the order to `FAILED_RESERVATION` and a repeat adds no new audit row, release on `NEW` cancels without restock, an outbox row stays unpublished when the Kafka producer is not started
 - **Read endpoints (`tests/test_read_endpoints.py`):** service role only, filters, cursor pagination with no skips or repeats on equal timestamps, unpublished outbox rows visible
 - **Rate limiting (`tests/test_rate_limit.py`):** 429 with `Retry-After`, window reset, per-IP and per-user keys, forged `X-Forwarded-For` ignored, client IP logged
@@ -396,7 +399,7 @@ Shared helpers and test accounts live in `tests/helpers.py`.
 
 ### How tests run
 
-The suite runs against the Postgres container from `docker-compose.yml` (`.env.example` points to it). `tests/test_kafka_resilience.py` needs no database. The schema export tests run only when `SCHEMA_EXPORT_TEST=1` (set in CI). Never run the suite with a `.env` that points to a real database: the tests create and delete data.
+The suite runs against the Postgres container from `docker-compose.yml` (`.env.example` points to it). `tests/test_kafka_resilience.py` and `tests/test_status_text.py` need no database. The schema export tests run only when `SCHEMA_EXPORT_TEST=1` (set in CI). Never run the suite with a `.env` that points to a real database: the tests create and delete data.
 
 ---
 

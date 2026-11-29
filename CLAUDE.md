@@ -9,6 +9,7 @@ Critical (ask before every change): Backend/app/services/orders_service.py, Back
 Database files: Backend/app/models/, Backend/alembic/
 Databases: the local env file may point to the production Supabase database, so anything that touches the database (tests, scripts, migrations) runs only in CI, never locally.
 Check command: pytest -q tests/test_kafka_resilience.py in Backend/ (the only tests that do not touch the database); the full suite runs only in CI (backend-ci.yml), never locally.
+Merge: merge commit
 API: localhost:8000 and warehouse-api-pzhs.onrender.com
 Always ask before: changing event payloads or topics (a contract with Warehouse Intelligence), order status transitions, and any Kafka topic or ACL change (Aiven is shared infrastructure).
 Never: move an outbox write out of the transaction of the state change it records.

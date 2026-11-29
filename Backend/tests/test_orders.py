@@ -1,3 +1,4 @@
+import json
 import uuid
 
 import httpx
@@ -7,6 +8,7 @@ from app.core.roles import Roles
 from app.db.session import SessionLocal
 from app.models.order import Order
 from app.models.order_event import OrderEvent
+from app.models.outbox_event import OutboxEvent
 from tests.helpers import (
     BASE_URL,
     CUSTOMER_ID,
@@ -127,3 +129,49 @@ def test_retry_reserve_repeated_409_returns_insufficient_stock():
         db.close()
 
     assert get_product_stock(product_id) == stock_before
+
+
+def test_new_events_use_plain_status_names():
+    wait_api()
+    ensure_user_with_role(OP_EMAIL, OP_PASS, Roles.OPERATOR)
+    token = login_access_token(OP_EMAIL, OP_PASS)
+    product_id = ensure_test_product()
+
+    r = httpx.post(
+        f"{BASE_URL}/orders",
+        headers=auth_headers(token),
+        json={
+            "customer_id": CUSTOMER_ID,
+            "reference": f"NL-ORDER-TEST-{uuid.uuid4().hex[:8]}",
+            "items": [{"product_id": product_id, "qty": 1}],
+        },
+        timeout=10,
+    )
+    assert r.status_code == 200, r.text
+    order_id = r.json()["id"]
+
+    for action in ("reserve", "cancel"):
+        r = httpx.post(f"{BASE_URL}/orders/{order_id}/{action}", headers=auth_headers(token), timeout=10)
+        assert r.status_code == 200, r.text
+
+    # Sets, not lists: outbox ids are UUIDs, so rows have no reliable order.
+    expected = {(None, "NEW"), ("NEW", "RESERVED"), ("RESERVED", "CANCELLED")}
+
+    db = SessionLocal()
+    try:
+        events = db.scalars(select(OrderEvent).where(OrderEvent.order_id == order_id)).all()
+        event_statuses = [(e.from_status, e.to_status) for e in events]
+        assert len(event_statuses) == 3 and set(event_statuses) == expected, event_statuses
+
+        audit_rows = db.scalars(
+            select(OutboxEvent).where(
+                OutboxEvent.order_id == order_id,
+                OutboxEvent.event_type == "wms.order.audit",
+            )
+        ).all()
+        audit_statuses = [
+            (json.loads(row.payload)["from_status"], json.loads(row.payload)["to_status"]) for row in audit_rows
+        ]
+        assert len(audit_statuses) == 3 and set(audit_statuses) == expected, audit_statuses
+    finally:
+        db.close()
