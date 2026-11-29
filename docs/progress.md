@@ -59,3 +59,17 @@
 - Decisions taken by the user: D-001 refresh token rejections keep their three messages; .gitignore and README added to T-001 scope; merge commit for PR #16.
 - Open questions: reserve_order_flow stock-failure branch (orders_service.py:275) lacks the FAILED_RESERVATION guard, so two reserves that both run out of stock can answer "Invalid transition" (409, no data effect; in README Future Improvements). The dev-kit guard denies a quoted ref glob (git branch --list with task/ plus a star) as a .env wildcard (secret_level in ~/.claude/dev-kit/hooks/guard.py ~line 440); it also blocked writing this note. The local Python has no project packages, so the local check (tests/test_kafka_resilience.py) cannot run.
 - Next step: in a dev-kit session, make secret_level skip quoted globs and globs with a folder part, with a test for that branch-list command (~/.claude/dev-kit/hooks/guard.py).
+
+## 2026-11-29 T-003 plain status names merged; T-002 drafted and parked
+- Done: T-003 merged as PR #17 (merge commit 18273be8). Loop 1: evaluator FAIL (AC-3 schema-snapshot not compared), risk PASS with a MEDIUM dashboard bug, fixed in scope. Loop 2 on 14c00f01: both PASS. PR CI 46248314839: 66 passed, schema-snapshot identical to main's. T-002 (reserve stock-failure guard) task file drafted and agreed, parked on task/T-002-reserve-fail-guard (only its task file and D-002 entry, commit b5ced8bd, not pushed).
+- Changed:
+  - Backend: order statuses are written as "NEW" instead of "OrderStatus.NEW" in order_events, wms.order.audit, SSE and 409 texts; OrderStatus is a StrEnum (Backend/app/models/order.py)
+  - Frontend: the admin activity feed reads statuses in both forms, so new events keep their badge and filter (Frontend/src/pages/DashboardPage.tsx)
+  - Database: none (no migration; old rows kept as they are)
+  - Tests: every status prints as its plain name and the audit payload uses it, no database (Backend/tests/test_status_text.py); create, reserve, cancel writes plain names in real rows (Backend/tests/test_orders.py)
+  - Config/CI: none
+  - Docs: README (event example, old-rows note, 66 tests), CLAUDE.md "Merge: merge commit", D-002 (docs/decisions.md), docs/tasks/T-003.md (done)
+- State: on main, in sync with origin except this note and the T-003 Status line. No failing tests. Local check still cannot run (missing sib_api_v3_sdk locally).
+- Decisions taken by the user: D-002 order statuses are written as plain names, old rows kept; dashboard fix added to T-003 scope; draft PR opened before loop 2 to get the schema-snapshot. T-002's own "only while still NEW" choice is recorded on its branch as D-002 and must become D-003.
+- Open questions: after deploy, check by hand that the dashboard feed shows "Reserved" for a new reserve and that the next wms.order.audit event has plain names. GET /integrations/events now returns both forms (README read-endpoints line, next task). The dev-kit guard.py glob issue from the last note is still open.
+- Next step: restart T-002 from main: rebase task/T-002-reserve-fail-guard onto origin/main (or recreate it), renumber its decision to D-003 in docs/decisions.md and docs/tasks/T-002.md, then write the failing tests in Backend/tests/test_concurrency.py and Backend/tests/test_orders.py.
