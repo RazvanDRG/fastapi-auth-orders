@@ -1,11 +1,17 @@
 """Race tests: the same action fired many times at once must change state once (T-001)."""
+import json
 import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 
 import httpx
+from sqlalchemy import select
 
 from app.core.roles import Roles
+from app.db.session import SessionLocal
+from app.models.order import Order
+from app.models.order_event import OrderEvent
+from app.models.outbox_event import OutboxEvent
 from tests.helpers import (
     BASE_URL,
     CUSTOMER_ID,
@@ -39,14 +45,14 @@ def _fire_at_once(path: str, headers: dict | None = None, json: dict | None = No
         return list(pool.map(worker, range(PARALLEL)))
 
 
-def _create_order(token: str, product_id: int) -> int:
+def _create_order(token: str, product_id: int, qty: int = ORDER_QTY) -> int:
     r = httpx.post(
         f"{BASE_URL}/orders",
         headers=auth_headers(token),
         json={
             "customer_id": CUSTOMER_ID,
             "reference": f"RACE-TEST-{uuid.uuid4().hex[:8]}",
-            "items": [{"product_id": product_id, "qty": ORDER_QTY}],
+            "items": [{"product_id": product_id, "qty": qty}],
         },
         timeout=10,
     )
@@ -78,6 +84,48 @@ def test_concurrent_reserve_takes_stock_once():
         for r in responses:
             assert r.status_code == 200, r.text
             assert r.json()["status"] == "RESERVED"
+
+
+def test_concurrent_reserve_out_of_stock_fails_once():
+    token, product_id = _operator_setup()
+    allowed = {"Insufficient stock", "Order previously failed reservation"}
+
+    for round_no in range(ROUNDS):
+        before = get_product_stock(product_id)
+        order_id = _create_order(token, product_id, qty=before + 1000)
+
+        responses = _fire_at_once(f"/orders/{order_id}/reserve", headers=auth_headers(token))
+
+        for r in responses:
+            assert r.status_code == 409, f"round {round_no}: {r.text}"
+            assert any(text in r.json()["detail"] for text in allowed), f"round {round_no}: {r.text}"
+
+        db = SessionLocal()
+        try:
+            assert db.get(Order, order_id).status.value == "FAILED_RESERVATION"
+
+            failed_events = db.scalars(
+                select(OrderEvent).where(
+                    OrderEvent.order_id == order_id,
+                    OrderEvent.to_status == "FAILED_RESERVATION",
+                )
+            ).all()
+            assert len(failed_events) == 1, f"round {round_no}: {len(failed_events)} failure events"
+
+            audit_rows = db.scalars(
+                select(OutboxEvent).where(
+                    OutboxEvent.order_id == order_id,
+                    OutboxEvent.event_type == "wms.order.audit",
+                )
+            ).all()
+            failed_audits = [
+                row for row in audit_rows if json.loads(row.payload)["to_status"] == "FAILED_RESERVATION"
+            ]
+            assert len(failed_audits) == 1, f"round {round_no}: {len(failed_audits)} failure audit rows"
+        finally:
+            db.close()
+
+        assert get_product_stock(product_id) == before, f"round {round_no}: stock changed"
 
 
 def test_concurrent_cancel_restocks_once():

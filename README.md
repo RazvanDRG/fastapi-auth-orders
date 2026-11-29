@@ -27,7 +27,7 @@ Order → Reserve → Start Pick → Confirm Pick → Ship
 **Backend**
 - FastAPI, SQLAlchemy, PostgreSQL (hosted on Supabase), Alembic
 - Docker / Docker Compose
-- Pytest (66 tests, run in CI)
+- Pytest (68 tests, run in CI)
 - GitHub Actions (CI)
 
 **Frontend**
@@ -381,18 +381,18 @@ GitHub Actions runs automatically on push and pull request:
 
 ## 🧪 Testing Strategy
 
-66 tests, run in CI on every push and pull request.
+68 tests, run in CI on every push and pull request.
 
 - **Health and auth (`tests/test_auth.py`):** `/ops/live` and `/ops/ready`, `/auth/me` requires a token, registration with optional profile fields, `/auth/test-email` is removed
 - **Password reset (`tests/test_password_reset.py`):** generic response for unknown emails, a reset code is created, exactly one email sent, valid code revokes refresh tokens, wrong code, mismatched and expired codes, new password must differ
 - **RBAC and admin safety (`tests/test_rbac.py`):** service and operator restrictions, soft-deleted users cannot log in, the last active admin cannot be deleted, audit rows for role changes and soft deletes
-- **Order lifecycle (`tests/test_orders.py`):** happy path (create, reserve, pick, ship), invalid transitions return 409, repeated retry-reserve with no stock returns 409, new audit rows and events carry plain status names
+- **Order lifecycle (`tests/test_orders.py`):** happy path (create, reserve, pick, ship), invalid transitions return 409, repeated retry-reserve with no stock returns 409, reserve on a picking order reports the real reason, new audit rows and events carry plain status names
 - **Status text (`tests/test_status_text.py`):** every status prints as its plain name and the audit payload uses it; no database
 - **Integration orders (`tests/test_integrations.py`):** idempotency on `(source_company, reference)` (retry returns the same order, different items return 409, concurrent retries create one order, missing reference returns 422, UI orders are not deduplicated), insufficient stock moves the order to `FAILED_RESERVATION` and a repeat adds no new audit row, release on `NEW` cancels without restock, an outbox row stays unpublished when the Kafka producer is not started
 - **Read endpoints (`tests/test_read_endpoints.py`):** service role only, filters, cursor pagination with no skips or repeats on equal timestamps, unpublished outbox rows visible
 - **Rate limiting (`tests/test_rate_limit.py`):** 429 with `Retry-After`, window reset, per-IP and per-user keys, forged `X-Forwarded-For` ignored, client IP logged
 - **Kafka resilience (`tests/test_kafka_resilience.py`):** the outbox waits while the producer is down, the producer connects after failed attempts, DB work in the workers runs off the event loop, log lines carry their extra fields
-- **Concurrency (`tests/test_concurrency.py`):** 10 identical requests at once, 5 rounds: reserve and cancel change stock exactly once, a refresh token works once (one 200, nine 401)
+- **Concurrency (`tests/test_concurrency.py`):** 10 identical requests at once, 5 rounds: reserve and cancel change stock exactly once, reserves that all run out of stock mark the order failed once and each answer a clear 409, a refresh token works once (one 200, nine 401)
 - **Schema export (`tests/test_schema_export.py`):** the snapshot contains the known structure and is deterministic
 
 Shared helpers and test accounts live in `tests/helpers.py`.
@@ -408,7 +408,6 @@ The suite runs against the Postgres container from `docker-compose.yml` (`.env.e
 - Permission-based access control to replace hardcoded role checks
 - WebSocket / SSE for real-time dashboard updates
 - Email notifications for order state transitions
-- When two reserves on the same order both run out of stock, the second one answers "Invalid transition" instead of "Insufficient stock" (still 409, no data effect); add the same guard retry reserve already has
 
 ---
 
