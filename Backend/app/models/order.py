@@ -5,7 +5,8 @@ from sqlalchemy import Column, DateTime, Enum, ForeignKey, Integer, String, Uniq
 from app.db.base import Base
 
 
-class OrderStatus(str, enum.Enum):
+# StrEnum so str() and f-strings give "NEW", not "OrderStatus.NEW" (D-002).
+class OrderStatus(enum.StrEnum):
     NEW = "NEW"
     RESERVED = "RESERVED"
     PICKING = "PICKING"
