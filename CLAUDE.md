@@ -90,7 +90,7 @@ CI (`.github/workflows/`, triggers only on `Backend/**` changes): builds the com
 - `src/lib/http.ts` — the real axios instance: attaches the bearer token and `X-Request-ID`, and has a response interceptor that transparently refreshes on `401` and replays the request. Use this for all API calls. `src/lib/api.ts` is a bare axios instance with no auth — prefer `http`.
 - `src/context/AuthContext.tsx` + `useAuth` hold the session; tokens persist via `lib/storage.ts`.
 - Routing (`App.tsx`) is role-gated with `ProtectedRoute allowedRoles={[...]}`, mirroring backend RBAC. `/orders` → admin+operator, `/integrations` → service, `/admin` + `/metrics` → admin, `/inventory` → admin+service.
-- The backend has no "list users" or "list orders" endpoint. The UI works around this (load-by-id panels, `/orders/my`) rather than faking lists — keep that constraint in mind before building list views.
+- The admin page lists users with GET /users and GET /users/deleted. The orders page lists orders with GET /orders/my.
 - `src/hooks/useSSE.ts` consumes `/sse/stream` for live dashboard/inventory/order updates.
 
 ## Out-of-reach actions
