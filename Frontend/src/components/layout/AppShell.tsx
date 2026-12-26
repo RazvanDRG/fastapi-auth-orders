@@ -57,7 +57,7 @@ export function AppShell() {
               </h1>
 
               <p className="text-sm text-slate-400">
-                Interview Console
+                Operations Console
               </p>
             </div>
           </div>

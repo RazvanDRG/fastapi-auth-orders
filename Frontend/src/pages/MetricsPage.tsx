@@ -160,7 +160,7 @@ export function MetricsPage() {
           </h2>
 
           <p className="mt-1 text-sm text-slate-400">
-            Useful in a backend-oriented interview discussion.
+            Live Prometheus metrics from the API.
           </p>
         </div>
 
