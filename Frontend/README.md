@@ -7,7 +7,7 @@ React + TypeScript frontend for `fastapi-auth-orders`.
 - clean structure, not a single-file demo
 - role-aware navigation based on backend RBAC
 - token persistence + automatic refresh flow
-- all exposed backend endpoints are surfaced in the UI
+- order, inventory and user admin flows covered in the UI
 - admin metrics view and service integration console included
 
 ## Start
@@ -33,10 +33,7 @@ VITE_API_BASE_URL=http://localhost:8000
 - `/dashboard`
 - `/profile`
 - `/orders`
+- `/inventory` (admin and service)
 - `/integrations` (service only)
 - `/admin` (admin only)
 - `/metrics` (admin only)
-
-## Important limitation from backend
-
-The backend exposes user mutation endpoints but not a user listing endpoint, and order creation/detail endpoints but not a list endpoint. The frontend reflects that instead of faking data.
