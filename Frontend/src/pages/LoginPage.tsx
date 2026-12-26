@@ -127,10 +127,10 @@ export function LoginPage() {
                 </div>
 
                 <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
-                  <p className="text-sm font-semibold text-white">Interview angle</p>
+                  <p className="text-sm font-semibold text-white">Built with</p>
                   <p className="mt-2 text-sm text-slate-400">
-                    Honest UI over the real API contract, without fake list screens
-                    where the backend does not expose them.
+                    FastAPI, PostgreSQL, React and Kafka, with role-based access
+                    and a full audit log.
                   </p>
                 </div>
               </div>
