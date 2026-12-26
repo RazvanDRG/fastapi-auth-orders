@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 import httpx
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import event, select
+from sqlalchemy import event, func, select
 
 from app.core.roles import Roles
 from app.db.session import SessionLocal, engine
@@ -146,6 +146,25 @@ def test_status_counts_match_orders_my(dashboard_operator):
         seen.update(order["status"] for order in r.json())
 
     assert counts == {status: seen.get(status, 0) for status in ALL_STATUSES}
+
+
+def test_status_counts_admin_sees_all_orders(dashboard_operator):
+    # A new admin owns no orders, so everything counted belongs to someone else.
+    email = f"admin_dash_{uuid.uuid4().hex[:8]}@example.com"
+    ensure_user_with_role(email, PASS, Roles.ADMIN)
+
+    counts = _counts(login_access_token(email, PASS))
+
+    db = SessionLocal()
+    try:
+        rows = db.execute(select(Order.status, func.count(Order.id)).group_by(Order.status)).all()
+    finally:
+        db.close()
+    in_database = {OrderStatus(status).value: count for status, count in rows}
+
+    assert counts == {status: in_database.get(status, 0) for status in ALL_STATUSES}
+    for status, created in dashboard_operator["created"].items():
+        assert counts[status] >= created, (status, counts)
 
 
 @contextmanager

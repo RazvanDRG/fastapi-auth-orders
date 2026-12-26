@@ -29,3 +29,17 @@ Why the project is built the way it is. One entry per decision, newest last, wri
 - Not chosen: a {"total", "counts"} wrapper - a second source for Total that could disagree with the cards.
 - Affects: Backend/app/api/routes/orders.py, Frontend/src/pages/DashboardPage.tsx
 - Context: T-004
+
+## 2026-12-26 D-005: Admins see warehouse-wide numbers on the dashboard
+- Decision: GET /orders/status-counts counts every order for an admin; operators keep the same visibility as /orders/my. Changes the visibility part of D-004.
+- Why: an admin needs the state of the whole warehouse, not only their own and unclaimed orders.
+- Not chosen: keep the old numbers and only document them.
+- Affects: Backend/app/api/routes/orders.py; an admin's totals can be higher than their /orders/my list
+- Context: T-004 follow-up
+
+## 2026-12-26 D-006: Order history keeps both status forms in the API
+- Decision: GET /integrations/orders/{id} still returns old history rows as "OrderStatus.NEW" and new ones as "NEW"; the README says so.
+- Why: chosen by the user; Warehouse Intelligence already accepts both forms (D-002).
+- Not chosen: cleaning the text on read - one form for readers, but changes the response.
+- Affects: README.md only
+- Context: T-003 follow-up (the note named GET /integrations/events, which returns no statuses)

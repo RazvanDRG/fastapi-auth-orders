@@ -134,11 +134,11 @@ def order_status_counts(
     current_user: User = Depends(get_current_user),
 ):
     # Archived orders included: the dashboard counts every order, not only active ones.
-    rows = db.execute(
-        select(Order.status, func.count(Order.id))
-        .where(_visible_orders_filter(current_user))
-        .group_by(Order.status)
-    ).all()
+    query = select(Order.status, func.count(Order.id)).group_by(Order.status)
+    # Admins see the whole warehouse; /orders/my stays limited to their own orders.
+    if current_user.role != Roles.ADMIN:
+        query = query.where(_visible_orders_filter(current_user))
+    rows = db.execute(query).all()
     counts = {status.value: 0 for status in OrderStatus}
     for status, count in rows:
         counts[OrderStatus(status).value] = count
