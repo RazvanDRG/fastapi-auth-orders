@@ -408,7 +408,7 @@ The suite runs against the Postgres container from `docker-compose.yml` (`.env.e
 ## 🔧 Future Improvements
 
 - Permission-based access control to replace hardcoded role checks
-- WebSocket / SSE for real-time dashboard updates
+- Paging for `GET /orders/my`, which returns every visible order at once
 - Email notifications for order state transitions
 
 ---

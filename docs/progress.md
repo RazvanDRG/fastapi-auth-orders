@@ -101,3 +101,18 @@
 - Decisions taken by the user: D-004 dashboard numbers come from GET /orders/status-counts (flat object, all 7 statuses).
 - Open questions: after deploy, check the dashboard by hand: 7 cards, Total = sum, "Loading..." while loading, only /orders/status-counts in DevTools Network. T-004 follow-ups (LOW): an admin's counts are not warehouse-wide (orders.py:131); DISTINCT ON is Postgres-only, add a comment (orders.py:184); /orders/my has no paging (orders.py:179). Earlier: GET /integrations/events mixed status forms; T-002 RESERVED follow-up.
 - Next step: check the deployed dashboard by hand, then pick the next task: GET /integrations/events mixed status forms (Backend/app/api/routes/integrations.py) or the admin warehouse-wide counts (Backend/app/api/routes/orders.py).
+
+## 2026-12-26 UI wording, metrics page for admins, warehouse-wide admin counts
+- Done: PRs #20, #21 and #22 merged at the user's request without an independent review or task file (small changes); branches deleted. #22 was red on the old code in CI 51955804032 (only the new test failed) and green with the change; main at 3524a86: 73 passed, run twice. 26 page and role checks passed in headless Chrome on the local build with simulated API answers.
+- Changed:
+  - Backend: GET /orders/status-counts counts every order for admins; operators as before (Backend/app/api/routes/orders.py)
+  - Frontend: interview wording replaced (LoginPage.tsx, AppShell.tsx, MetricsPage.tsx, index.html); /metrics opens only for admins (App.tsx) and its dashboard link shows only for them (DashboardPage.tsx)
+  - Database: none
+  - Tests: a new admin with no orders gets the totals of the whole database (Backend/tests/test_dashboard.py)
+  - Config/CI: the build leaves no new files in git status (Frontend/tsconfig.node.json, .gitignore)
+  - Docs: README, Frontend/README.md and CLAUDE.md corrected (list endpoints, counts, 73 tests, both status forms); D-005, D-006
+- State: on main, nothing uncommitted. 58 old untracked files (the backend from before Backend/) moved to D:\CV-uri\Proiecte CV\_backup-fastapi-auth-orders, checksums verified. Its migration 036dc67a2e29 was never in git and must not be run: it drops columns still in use. Only __pycache__ is left in root app/, alembic/ and tests/.
+- Decisions taken by the user: D-005 admins see warehouse-wide numbers on the dashboard; D-006 order history keeps both status forms in the API.
+- Correction: earlier notes named GET /integrations/events for the mixed status forms; it returns no statuses. The mix is in the history of GET /integrations/orders/{id}.
+- Open questions: check by hand as admin that the live dashboard totals cover the whole warehouse (this also shows Render runs 3524a86). One "Network Error" after the deploy went away after logging in again; cause not confirmed. Follow-ups (LOW): DISTINCT ON comment and paging for /orders/my (Backend/app/api/routes/orders.py); T-002: a reserve racing a restock can answer "Insufficient stock" (Backend/app/services/orders_service.py).
+- Next step: as admin, compare the live dashboard total with the "My orders" list, then decide on paging for /orders/my (Backend/app/api/routes/orders.py, Frontend/src/pages/OrdersPage.tsx, whose search, filters and CSV export need the full list).
