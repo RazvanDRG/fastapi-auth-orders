@@ -1119,12 +1119,14 @@ export function DashboardPage() {
                 Create and manage orders
               </Link>
 
-              <Link
-                to="/metrics"
-                className="rounded-2xl border border-slate-700 bg-slate-950/60 px-5 py-4 text-sm font-semibold text-slate-200 transition hover:border-cyan-500/40 hover:text-cyan-200"
-              >
-                Inspect system metrics
-              </Link>
+              {user?.role === "admin" && (
+                <Link
+                  to="/metrics"
+                  className="rounded-2xl border border-slate-700 bg-slate-950/60 px-5 py-4 text-sm font-semibold text-slate-200 transition hover:border-cyan-500/40 hover:text-cyan-200"
+                >
+                  Inspect system metrics
+                </Link>
+              )}
             </div>
           </div>
         </div>

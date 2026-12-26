@@ -40,7 +40,14 @@ export function App() {
             </ProtectedRoute>
           }
         />
-        <Route path="/metrics" element={<MetricsPage />} />
+        <Route
+          path="/metrics"
+          element={
+            <ProtectedRoute allowedRoles={["admin"]}>
+              <MetricsPage />
+            </ProtectedRoute>
+          }
+        />
 
         <Route
           path="/integrations"
