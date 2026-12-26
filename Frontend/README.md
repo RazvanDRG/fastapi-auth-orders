@@ -2,13 +2,12 @@
 
 React + TypeScript frontend for `fastapi-auth-orders`.
 
-## Why this version is interview-ready
+## Highlights
 
 - clean structure, not a single-file demo
 - role-aware navigation based on backend RBAC
 - token persistence + automatic refresh flow
 - all exposed backend endpoints are surfaced in the UI
-- honest UX around backend constraints: there is no users list endpoint and no orders list endpoint
 - admin metrics view and service integration console included
 
 ## Start
