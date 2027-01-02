@@ -25,17 +25,6 @@ from app.api.routes.products import router as products_router
 from app.api.routes.metrics import router as metrics_router
 from app.api.routes.sse import router as sse_router
 
-from prometheus_fastapi_instrumentator import routing as _pfi_routing
-
-_original_get_route_name = _pfi_routing._get_route_name
-
-def _patched_get_route_name(scope, routes):
-    from starlette.routing import Route
-    filtered = [r for r in routes if isinstance(r, Route)]
-    return _original_get_route_name(scope, filtered)
-
-_pfi_routing._get_route_name = _patched_get_route_name
-
 logger = logging.getLogger("app")
 
 # Attributes every LogRecord has; anything else came in through extra=.
