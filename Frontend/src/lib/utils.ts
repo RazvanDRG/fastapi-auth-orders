@@ -54,7 +54,6 @@ export function parseMetrics(raw: string) {
     .split('\n')
     .filter((line) => line && !line.startsWith('#'))
     .filter((line) => interesting.some((metric) => line.startsWith(metric)))
-    .slice(0, 20)
     .map((line) => {
       const lastSpace = line.lastIndexOf(' ');
       return {
