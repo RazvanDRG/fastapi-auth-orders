@@ -124,20 +124,6 @@ app = FastAPI(
 )
 
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "https://fastapi-auth-orders-v3.vercel.app",
-    ],
-    allow_origin_regex=r"https://fastapi-auth-orders-v3.*\.vercel\.app",
-    allow_credentials=True,
-    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["*"],
-)
-
-
 @app.middleware("http")
 async def request_id_middleware(request: Request, call_next):
     rid = request.headers.get("X-Request-ID") or str(uuid.uuid4())
@@ -201,6 +187,22 @@ async def request_id_middleware(request: Request, call_next):
     )
 
     return response
+
+
+# Added after request_id_middleware so it wraps it: the 401 and 403 that
+# middleware answers for /metrics need CORS headers too.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "https://fastapi-auth-orders-v3.vercel.app",
+    ],
+    allow_origin_regex=r"https://fastapi-auth-orders-v3.*\.vercel\.app",
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["*"],
+)
 
 
 def _rid(request: Request) -> str | None:
