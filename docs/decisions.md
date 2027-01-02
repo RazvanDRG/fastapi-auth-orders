@@ -43,3 +43,10 @@ Why the project is built the way it is. One entry per decision, newest last, wri
 - Not chosen: cleaning the text on read - one form for readers, but changes the response.
 - Affects: README.md only
 - Context: T-003 follow-up (the note named GET /integrations/events, which returns no statuses)
+
+## 2027-01-02 D-007: FastAPI and Starlette have fixed versions
+- Decision: Backend/requirements.txt pins fastapi==0.170.9 and starlette==1.11.2, the versions CI tested on main (run 53298589759); they are upgraded on purpose, together.
+- Why: an unpinned fastapi changed by itself at a build and broke the metrics route names (T-005).
+- Not chosen: fastapi only - starlette could still move within 1.x; every direct package - safer builds, but more to upgrade by hand.
+- Affects: Backend/requirements.txt; security updates for these two no longer arrive by themselves
+- Context: T-005 follow-up
